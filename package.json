@@ -1,6 +1,6 @@
 {
 	"name": "dotcamp-library-client",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"private": true,
 	"description": "Editor scripts of the DotCamp library client.",
 	"license": "GPL-2.0-or-later",
