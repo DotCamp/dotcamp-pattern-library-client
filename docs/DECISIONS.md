@@ -100,3 +100,33 @@ Before the repository existed, Tableberg used a `path` repository pointing at th
 folder, with `symlink: false`. Copy, not symlink: PHP resolves `__DIR__` through a symlink
 to the real folder outside `wp-content/plugins`, and then `plugins_url()` cannot build the
 script's URL. Worth remembering when trying an unreleased version in a plugin.
+
+## Images are copied on insert (Media_Importer, 2026-11-28)
+
+A pattern's images live on the library site. Inserted as they are, the post would load them
+from blockslibrary.com forever, and an id such as `"imgID":323` names an attachment of the
+library site, which on the user's site is another image or none. So on insert:
+
+- The editor calls `POST /dotcamp-library/v1/{product}/import` `{ slug }` instead of
+  inserting the markup it already has. The route sanitizes the pattern, then
+  `Media_Importer` copies its images and returns the new markup. This runs on the user's
+  site (the library package), not on the library server: only the user's site can add to
+  its own media library. The server needs no change.
+- Only image URLs (jpg, png, gif, webp, avif) on the library's host are copied, the host
+  from `DOTCAMP_LIBRARY_URL` (filter `dotcamp_library_media_hosts` for a CDN). Download with
+  `download_url()`, add with `media_handle_sideload()`, which checks the real file type.
+  At most 30 images per pattern, 30 seconds each.
+- Reuse: each copy keeps the URL it came from in attachment meta `_dotcamp_library_source`.
+  Inserting the same pattern again reuses the copies instead of filling the media library.
+- URLs are replaced in every attribute string and in the HTML. Ids follow two rules,
+  because blocks store them differently:
+  1. In an attribute object that holds a copied URL as its whole value, sibling integer
+     keys named `id`, `*Id` or `*ID` get the copy's id (`{imgURL, imgID}`, `{url, id}`).
+  2. A block with an integer `id` attribute whose HTML shows exactly one copied image and a
+     `wp-image-{id}` class (core/image keeps its URL only in the HTML) gets the copy's id.
+  Then `wp-image-{old}` classes become `wp-image-{new}`, so core/image stays valid.
+- An image that cannot be copied keeps its library URL; the insert never fails because of
+  an image. If the import request itself fails, the editor inserts the markup it loaded.
+  Users without `upload_files` get the pattern unchanged.
+- The editor shows "Adding images…" on the card while it runs, and the snackbar says how
+  many images were added.

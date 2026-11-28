@@ -18,9 +18,11 @@ import { lock } from './icons';
  * @param {Object}                props.product  { slug, label, upgradeUrl }.
  * @param {Object}                props.pattern  Index pattern.
  * @param {string|null|undefined} props.content  Markup; null when it could not be loaded, undefined while loading.
- * @param {Function}              props.onInsert ( pattern, content ) => void.
+ * @param {Function}              props.onInsert    ( pattern, content ) => void.
+ * @param {boolean}               props.isInserting This pattern is being imported.
+ * @param {boolean}               props.isBusy      Some pattern is being imported.
  */
-export function PatternCard( { product, pattern, content, onInsert } ) {
+export function PatternCard( { product, pattern, content, onInsert, isInserting, isBusy } ) {
 	const blocks = useMemo( () => ( typeof content === 'string' ? parse( content ) : null ), [ content ] );
 
 	const title = (
@@ -86,8 +88,9 @@ export function PatternCard( { product, pattern, content, onInsert } ) {
 	return (
 		<button
 			type="button"
-			className="dotcamp-library-card is-insertable"
-			disabled={ ! blocks }
+			className={ `dotcamp-library-card is-insertable${ isInserting ? ' is-inserting' : '' }` }
+			disabled={ ! blocks || isBusy }
+			aria-busy={ isInserting }
 			onClick={ () => content && onInsert( pattern, content ) }
 			aria-label={ pattern.title }
 		>
@@ -102,6 +105,12 @@ export function PatternCard( { product, pattern, content, onInsert } ) {
 					</div>
 				) : (
 					<Spinner />
+				) }
+				{ isInserting && (
+					<div className="dotcamp-library-card__overlay">
+						<Spinner />
+						<span>{ __( 'Adding images…', 'dotcamp-library' ) }</span>
+					</div>
 				) }
 			</div>
 			{ title }

@@ -10,11 +10,14 @@
  * C. The real routes against a running library server
  *    (DOTCAMP_LIBRARY_URL env, default http://blockslibrary.local).
  *    Skipped when it cannot be reached.
+ * D. Media_Importer with fake downloads: images copied into the media
+ *    library, URLs and ids replaced, reuse, failures, permissions.
  *
  * Uses the product slug "tableberg" because the server has Tableberg
  * patterns. Stored index and markup are removed at the end.
  *
- * Run from a WordPress site with wp-cli, e.g. Local's tableberg.local:
+ * Run with wp-cli from a WordPress site where no plugin loads another copy of
+ * the library, e.g. Local's blockslibrary.local (also the default server for C):
  *   wp eval-file /path/to/dotcamp-library-client/tests/wp-test.php
  *
  * Moved here from Tableberg (fixtures/pattern-library-test.php).
@@ -80,6 +83,9 @@ $library->register_product(
 $product = $library->product( 'tableberg' );
 $client  = new Client( $product );
 $option  = $client->option_name();
+
+// Attachments made by this test (the importer) are deleted at the end.
+$first_new_post_id = (int) $GLOBALS['wpdb']->get_var( "SELECT MAX(ID) FROM {$GLOBALS['wpdb']->posts}" ) + 1;
 
 $clear_contents = function () {
 	global $wpdb;
@@ -477,12 +483,148 @@ if ( 200 !== $probe_code ) {
 	update_option( $option, $cache, false );
 	$data = rest_do_request( new WP_REST_Request( 'GET', $route . '/index' ) )->get_data();
 	$check( 'newer minVersion: needsUpdate', $data['patterns'][0]['needsUpdate'] );
+
+	// Import route: a free pattern whose image is on the library server.
+	delete_option( $option );
+	$data   = rest_do_request( new WP_REST_Request( 'GET', $route . '/index' ) )->get_data();
+	$images = array_values(
+		array_filter(
+			$data['patterns'],
+			function ( $p ) {
+				return 'free-image-pattern' === $p['slug'] && ! $p['locked'] && ! $p['needsUpdate'];
+			}
+		)
+	);
+	if ( $images ) {
+		$request = new WP_REST_Request( 'POST', $route . '/import' );
+		$request->set_body_params( array( 'slug' => 'free-image-pattern' ) );
+		$response = rest_do_request( $request );
+		$body     = $response->get_data();
+		$check( 'import route: 200 with one image copied', 200 === $response->get_status() && 1 === $body['images']['copied'], wp_json_encode( $response->get_data() ) );
+
+		// The original URL is gone, the copy's URL is in. (When this site is
+		// the library server itself, the copy is on the same host.)
+		$copies = get_posts(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'fields'         => 'ids',
+				'posts_per_page' => 1,
+				'orderby'        => 'ID',
+				'meta_key'       => DotCamp\LibraryClient\Media_Importer::SOURCE_META,
+			)
+		);
+		$source = $copies ? get_post_meta( $copies[0], DotCamp\LibraryClient\Media_Importer::SOURCE_META, true ) : '';
+		$check( 'import route: original URL replaced by the copy', $source && strpos( $body['content'], $source ) === false && strpos( $body['content'], wp_get_attachment_url( $copies[0] ) ) !== false, $source . ' | ' . $body['content'] );
+		$again = rest_do_request( $request )->get_data();
+		$check( 'import route again: image reused, not copied twice', 1 === $again['images']['reused'] && 0 === $again['images']['copied'] );
+	} else {
+		echo "SKIP  import route: the server has no free-image-pattern\n";
+	}
+
+	$request = new WP_REST_Request( 'POST', $route . '/import' );
+	$request->set_body_params( array( 'slug' => 'no-such-pattern' ) );
+	$check( 'import route: unknown pattern 404', 404 === rest_do_request( $request )->get_status() );
 }
 remove_filter( 'dotcamp_library_url', $to_server );
 
 // ---------------------------------------------------------------------------
+echo "\nD. Media importer (fake downloads)\n";
+
+$admins = get_users(
+	array(
+		'role'   => 'administrator',
+		'number' => 1,
+		'fields' => 'ID',
+	)
+);
+wp_set_current_user( (int) $admins[0] );
+add_filter( 'dotcamp_library_url', $fake_url );
+
+// A 1x1 PNG. Downloads from library.test get it, or a 404 for missing.png.
+$png       = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' );
+$downloads = array();
+$fake_file = function ( $pre, $args, $url ) use ( $png, &$downloads ) {
+	if ( strpos( $url, 'https://library.test/wp-content/uploads/' ) !== 0 ) {
+		return $pre;
+	}
+	$downloads[] = $url;
+	$missing     = strpos( $url, 'missing' ) !== false;
+	if ( ! $missing && ! empty( $args['stream'] ) ) {
+		file_put_contents( $args['filename'], $png );
+	}
+	return array(
+		'headers'  => array( 'content-type' => 'image/png' ),
+		'body'     => '',
+		'response' => array(
+			'code'    => $missing ? 404 : 200,
+			'message' => $missing ? 'Not Found' : 'OK',
+		),
+		'cookies'  => array(),
+		'filename' => $missing ? null : $args['filename'],
+	);
+};
+add_filter( 'pre_http_request', $fake_file, 10, 3 );
+
+$cat     = 'https://library.test/wp-content/uploads/2024/06/cat.png';
+$dog     = 'https://library.test/wp-content/uploads/2024/06/dog.png';
+$foreign = 'https://elsewhere.test/wp-content/uploads/a.png';
+$content = '<!-- wp:image {"id":323,"sizeSlug":"large"} -->' . "\n"
+	. '<figure class="wp-block-image size-large"><img src="' . $cat . '" alt="" class="wp-image-323"/></figure>' . "\n"
+	. '<!-- /wp:image -->'
+	. '<!-- wp:ub/review {"imgURL":"' . $cat . '","imgID":323,"authorName":"x"} /-->'
+	. '<!-- wp:paragraph --><p><img src="' . $foreign . '"> and ' . $dog . '</p><!-- /wp:paragraph -->';
+
+$result = ( new DotCamp\LibraryClient\Media_Importer() )->import( $content );
+$out    = $result['content'];
+$blocks = parse_blocks( $out );
+$cat_id = (int) $blocks[0]['attrs']['id'];
+$cat_to = wp_get_attachment_url( $cat_id );
+
+$check( 'two library images copied, the other host left alone', 2 === $result['images']['copied'] && 0 === $result['images']['failed'] && 2 === count( $downloads ), wp_json_encode( $result['images'] ) . ' ' . wp_json_encode( $downloads ) );
+$check( 'copy remembers where it came from', $cat === get_post_meta( $cat_id, DotCamp\LibraryClient\Media_Importer::SOURCE_META, true ) );
+$check( 'core/image: id attribute is the copy', 323 !== $cat_id && 'attachment' === get_post_type( $cat_id ) );
+$check( 'core/image: src and wp-image class follow', strpos( $blocks[0]['innerHTML'], $cat_to ) !== false && strpos( $blocks[0]['innerHTML'], 'wp-image-' . $cat_id ) !== false && strpos( $out, 'wp-image-323' ) === false, $blocks[0]['innerHTML'] );
+$check( 'block attribute URL and its id (imgURL/imgID) follow', $cat_to === $blocks[1]['attrs']['imgURL'] && $cat_id === $blocks[1]['attrs']['imgID'], wp_json_encode( $blocks[1]['attrs'] ) );
+$check( 'URL inside text replaced too', strpos( $out, $dog ) === false && strpos( $out, 'library.test' ) === false, $out );
+$check( 'other host untouched', strpos( $out, $foreign ) !== false );
+$check( 'core/image still valid markup', strpos( $out, '<!-- wp:image {"id":' . $cat_id ) !== false, $out );
+
+$downloads = array();
+$again     = ( new DotCamp\LibraryClient\Media_Importer() )->import( $content );
+$check( 'second insert: both reused, nothing downloaded', 2 === $again['images']['reused'] && 0 === $again['images']['copied'] && array() === $downloads, wp_json_encode( $again['images'] ) );
+$check( 'second insert: same attachment', $cat_id === (int) parse_blocks( $again['content'] )[0]['attrs']['id'] );
+
+$missing = 'https://library.test/wp-content/uploads/2024/06/missing.png';
+$broken  = ( new DotCamp\LibraryClient\Media_Importer() )->import( '<!-- wp:ub/review {"imgURL":"' . $missing . '","imgID":9} /-->' );
+$check( 'download fails: counted, library URL kept, insert not blocked', 1 === $broken['images']['failed'] && strpos( $broken['content'], $missing ) !== false && strpos( $broken['content'], '"imgID":9' ) !== false );
+
+$contributor = wp_insert_user(
+	array(
+		'user_login' => 'dcl_test_contributor_' . wp_rand(),
+		'user_pass'  => wp_generate_password(),
+		'role'       => 'contributor',
+	)
+);
+wp_set_current_user( $contributor );
+$downloads = array();
+$plain     = ( new DotCamp\LibraryClient\Media_Importer() )->import( $content );
+$check( 'user without upload_files: pattern unchanged, nothing downloaded', $content === $plain['content'] && array() === $downloads );
+require_once ABSPATH . 'wp-admin/includes/user.php';
+wp_delete_user( $contributor );
+wp_set_current_user( (int) $admins[0] );
+
+remove_filter( 'pre_http_request', $fake_file, 10 );
+remove_filter( 'dotcamp_library_url', $fake_url );
+
+// ---------------------------------------------------------------------------
 delete_option( $option );
 $clear_contents();
+foreach ( get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids', 'meta_key' => DotCamp\LibraryClient\Media_Importer::SOURCE_META ) ) as $attachment ) {
+	if ( $attachment >= $first_new_post_id ) {
+		wp_delete_attachment( $attachment, true );
+	}
+}
 
 echo "\n" . ( 0 === $failures ? "ALL GREEN\n" : "{$failures} FAILED\n" );
 exit( 0 === $failures ? 0 : 1 );

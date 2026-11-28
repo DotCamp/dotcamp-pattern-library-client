@@ -9,11 +9,11 @@ import { parse } from '@wordpress/blocks';
 import { Button, Notice, SearchControl, Spinner } from '@wordpress/components';
 import { select, useDispatch } from '@wordpress/data';
 import { useMemo, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 
 import { PatternCard } from './pattern-card';
-import { useLibraryIndex, usePatternContents } from './use-library';
+import { importPattern, useLibraryIndex, usePatternContents } from './use-library';
 
 /** Patterns shown at first, and added by each "Load more". */
 const PAGE_SIZE = 24;
@@ -54,6 +54,8 @@ export function ProductLibrary( { product, replaceClientId, onDone } ) {
 	const [ category, setCategory ] = useState( ALL );
 	const [ search, setSearch ] = useState( '' );
 	const [ shown, setShown ] = useState( PAGE_SIZE );
+	// Slug of the pattern being imported (its images copied); one at a time.
+	const [ inserting, setInserting ] = useState( null );
 
 	const { insertBlocks, replaceBlocks } = useDispatch( blockEditorStore );
 	const { createSuccessNotice } = useDispatch( noticesStore );
@@ -101,22 +103,50 @@ export function ProductLibrary( { product, replaceClientId, onDone } ) {
 		setShown( PAGE_SIZE );
 	};
 
-	const insert = ( pattern, content ) => {
-		const blocks = parse( content );
+	/**
+	 * Copies the pattern's images into the media library first, then
+	 * inserts. If that fails the pattern goes in as loaded, its images
+	 * still on the library site: better than nothing.
+	 */
+	const insert = async ( pattern, content ) => {
+		if ( inserting ) {
+			return;
+		}
+		setInserting( pattern.slug );
+
+		let markup = content;
+		let images = null;
+		try {
+			const imported = await importPattern( product.slug, pattern.slug );
+			markup = imported.content;
+			images = imported.images;
+		} catch {
+			// Keep the loaded markup.
+		}
+
+		const blocks = parse( markup );
 		if ( replaceClientId ) {
 			replaceBlocks( replaceClientId, blocks );
 		} else {
 			const { rootClientId, index: position } = insertionPoint( blocks.map( ( block ) => block.name ) );
 			insertBlocks( blocks, position, rootClientId );
 		}
-		createSuccessNotice(
-			sprintf(
-				/* translators: %s: pattern title */
-				__( 'Pattern “%s” inserted.', 'dotcamp-library' ),
-				pattern.title
-			),
-			{ type: 'snackbar' }
+		let message = sprintf(
+			/* translators: %s: pattern title */
+			__( 'Pattern “%s” inserted.', 'dotcamp-library' ),
+			pattern.title
 		);
+		if ( images?.copied ) {
+			message +=
+				' ' +
+				sprintf(
+					/* translators: %d: number of images */
+					_n( '%d image added to the media library.', '%d images added to the media library.', images.copied, 'dotcamp-library' ),
+					images.copied
+				);
+		}
+		createSuccessNotice( message, { type: 'snackbar' } );
+		setInserting( null );
 		onDone();
 	};
 
@@ -206,6 +236,8 @@ export function ProductLibrary( { product, replaceClientId, onDone } ) {
 									pattern={ pattern }
 									content={ contents[ pattern.slug ] }
 									onInsert={ insert }
+									isInserting={ inserting === pattern.slug }
+									isBusy={ inserting !== null }
 								/>
 							) ) }
 						</div>

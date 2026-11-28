@@ -51,6 +51,22 @@ export function useLibraryIndex( product ) {
 }
 
 /**
+ * The markup to insert for one pattern, with its images copied into this
+ * site's media library (src/Media_Importer.php).
+ *
+ * @param {string} product Product slug.
+ * @param {string} slug    Pattern slug.
+ * @return {Promise<{content: string, images: {copied: number, reused: number, failed: number}}>} Import result.
+ */
+export function importPattern( product, slug ) {
+	return apiFetch( {
+		path: `${ base( product ) }/import`,
+		method: 'POST',
+		data: { slug },
+	} );
+}
+
+/**
  * Loads the markup of the patterns on screen, once each. Locked and
  * needs-update patterns have no markup to load.
  *

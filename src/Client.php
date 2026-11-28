@@ -290,21 +290,7 @@ final class Client {
 	}
 
 	private function request( $method, $path, array $headers = array(), $body = null ) {
-		$url = self::library_url() . self::API_PATH . $this->product->slug . $path;
-
-		// wp_safe_remote_request() refuses hosts that resolve to this machine,
-		// which is right on a live site and also blocks a library running on
-		// a Local site. A local or development install may reach it.
-		$host       = wp_parse_url( $url, PHP_URL_HOST );
-		$allow_host = function ( $is_external, $request_host ) use ( $host ) {
-			return $is_external || $request_host === $host;
-		};
-		$is_dev     = in_array( wp_get_environment_type(), array( 'local', 'development' ), true );
-
-		if ( $is_dev ) {
-			add_filter( 'http_request_host_is_external', $allow_host, 10, 2 );
-		}
-
+		$url  = self::library_url() . self::API_PATH . $this->product->slug . $path;
 		$args = array(
 			'method'              => $method,
 			'timeout'             => 10,
@@ -318,13 +304,43 @@ final class Client {
 			$args['body'] = $body;
 		}
 
-		$response = wp_safe_remote_request( $url, $args );
+		return self::with_library_host(
+			function () use ( $url, $args ) {
+				return wp_safe_remote_request( $url, $args );
+			}
+		);
+	}
+
+	/**
+	 * Runs $request (an HTTP call to the library site) so that it also works
+	 * against a library on this machine during development.
+	 *
+	 * wp_safe_remote_*() (and download_url(), which uses it) refuse hosts
+	 * that resolve to this machine. That is right on a live site, and it also
+	 * blocks a library running on a Local site. A local or development
+	 * install may reach the library host; nothing else changes.
+	 *
+	 * @param callable $request Makes the request and returns its result.
+	 * @return mixed What $request returned.
+	 */
+	public static function with_library_host( callable $request ) {
+		$host       = wp_parse_url( self::library_url(), PHP_URL_HOST );
+		$allow_host = function ( $is_external, $request_host ) use ( $host ) {
+			return $is_external || $request_host === $host;
+		};
+		$is_dev     = in_array( wp_get_environment_type(), array( 'local', 'development' ), true );
+
+		if ( $is_dev ) {
+			add_filter( 'http_request_host_is_external', $allow_host, 10, 2 );
+		}
+
+		$result = call_user_func( $request );
 
 		if ( $is_dev ) {
 			remove_filter( 'http_request_host_is_external', $allow_host, 10 );
 		}
 
-		return $response;
+		return $result;
 	}
 
 	/**

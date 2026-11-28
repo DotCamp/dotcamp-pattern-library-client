@@ -13,6 +13,9 @@
  *   for the patterns the grid is showing (see Sanitizer). Locked and
  *   needs-update patterns, and patterns that could not be loaded, are left
  *   out.
+ * - `POST /dotcamp-library/v1/{product}/import` `{ "slug": "a" }`: the markup
+ *   to insert, with the pattern's images copied into this site's media
+ *   library (see Media_Importer). Called when someone picks a pattern.
  *
  * {product} is the slug a plugin registered (Library::register_product()).
  * An unknown one answers 404.
@@ -88,6 +91,23 @@ final class Rest_Controller {
 				),
 			)
 		);
+
+		register_rest_route(
+			self::NAMESPACE_V1,
+			'/(?P<product>[a-z0-9_-]+)/import',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'import' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+				'args'                => array(
+					'product' => $product_arg,
+					'slug'    => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -143,18 +163,8 @@ final class Rest_Controller {
 			return $this->unknown_product();
 		}
 
-		$client = new Client( $product );
-		$data   = $client->get_index()['data'];
-
-		$wanted = array_flip( array_map( 'sanitize_title', (array) $request['slugs'] ) );
-		$usable = array();
-		foreach ( $data ? $data['patterns'] : array() as $pattern ) {
-			$pattern = $this->with_flags( $product, $pattern );
-			if ( isset( $wanted[ $pattern['slug'] ] ) && ! $pattern['locked'] && ! $pattern['needsUpdate'] ) {
-				$usable[] = $pattern;
-			}
-		}
-
+		$client    = new Client( $product );
+		$usable    = $this->usable_patterns( $product, $client, (array) $request['slugs'] );
 		$loaded    = $client->get_contents( $usable );
 		$sanitizer = new Sanitizer( $product, current_user_can( 'unfiltered_html' ) );
 
@@ -175,6 +185,64 @@ final class Rest_Controller {
 				'licenseRejected' => $loaded['license_rejected'],
 			)
 		);
+	}
+
+	/**
+	 * The pattern's markup, ready to insert: sanitized, with its images
+	 * copied into this site's media library where possible.
+	 *
+	 * @param WP_REST_Request $request
+	 * @return \WP_REST_Response|WP_Error
+	 */
+	public function import( WP_REST_Request $request ) {
+		$product = $this->library->product( $request['product'] );
+		if ( null === $product ) {
+			return $this->unknown_product();
+		}
+
+		$slug    = sanitize_title( $request['slug'] );
+		$client  = new Client( $product );
+		$usable  = $this->usable_patterns( $product, $client, array( $slug ) );
+		$content = $usable ? $client->get_contents( $usable )['contents'] : array();
+		$content = isset( $content[ $slug ] ) ? ( new Sanitizer( $product, current_user_can( 'unfiltered_html' ) ) )->sanitize( $content[ $slug ] ) : '';
+
+		if ( '' === $content ) {
+			return new WP_Error( 'dotcamp_library_pattern_unavailable', 'This pattern cannot be inserted on this site.', array( 'status' => 404 ) );
+		}
+
+		$imported = ( new Media_Importer() )->import( $content );
+
+		return rest_ensure_response(
+			array(
+				'slug'    => $slug,
+				'content' => $imported['content'],
+				'images'  => $imported['images'],
+			)
+		);
+	}
+
+	/**
+	 * Index entries for the given slugs that this site can use: not locked,
+	 * not made for a newer plugin version.
+	 *
+	 * @param Product  $product
+	 * @param Client   $client
+	 * @param string[] $slugs
+	 * @return array[]
+	 */
+	private function usable_patterns( Product $product, Client $client, array $slugs ) {
+		$data   = $client->get_index()['data'];
+		$wanted = array_flip( array_map( 'sanitize_title', $slugs ) );
+		$usable = array();
+
+		foreach ( $data ? $data['patterns'] : array() as $pattern ) {
+			$pattern = $this->with_flags( $product, $pattern );
+			if ( isset( $wanted[ $pattern['slug'] ] ) && ! $pattern['locked'] && ! $pattern['needsUpdate'] ) {
+				$usable[] = $pattern;
+			}
+		}
+
+		return $usable;
 	}
 
 	private function with_flags( Product $product, array $pattern ) {
