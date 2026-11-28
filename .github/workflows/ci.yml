@@ -1,0 +1,41 @@
+# CI: runs on every push and pull request. GitHub starts a fresh Linux machine
+# for each PHP version in the matrix, checks out the code and runs the steps.
+# A red cross on the commit or PR means one of them failed.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      # Run every version to the end, so one failure shows ALL broken versions.
+      fail-fast: false
+      matrix:
+        # The library runs inside every DotCamp plugin. Tableberg supports
+        # PHP 7.0, so the library must too.
+        php: ['7.0', '7.2', '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      # php -l only parses a file. It catches syntax this PHP version does not
+      # know, e.g. an arrow function (PHP 7.4+) on PHP 7.0.
+      - name: Syntax check
+        run: |
+          find . -name '*.php' -not -path './vendor/*' -not -path './node_modules/*' -print0 \
+            | xargs -0 -n1 php -l
+
+      - name: Loader tests
+        run: php tests/loader-test.php

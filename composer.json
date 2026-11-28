@@ -1,0 +1,9 @@
+{
+    "name": "dotcamp/library-client",
+    "description": "The DotCamp pattern library in the block editor, shared by every DotCamp plugin.",
+    "type": "library",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=7.0"
+    }
+}
