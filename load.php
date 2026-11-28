@@ -28,7 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // This copy. Bump on every release (see docs/RELEASING.md).
-$GLOBALS['dotcamp_library_client_copies']['0.1.0'] = __DIR__;
+$GLOBALS['dotcamp_library_client_copies']['1.0.0'] = __DIR__;
 
 if ( ! function_exists( 'dotcamp_library_client_load' ) ) {
 	/**

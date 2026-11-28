@@ -92,7 +92,7 @@ copied `node_modules`, 555 MB; with it, 84 KB).
 ## Where plugins get it (2026-11-28)
 
 GitHub: https://github.com/DotCamp/dotcamp-pattern-library-client (public). Plugins add it
-as a Composer `vcs` repository and require `dotcamp/library-client` (`^0.1`); the package
+as a Composer `vcs` repository and require `dotcamp/library-client` (`^1.0`); the package
 name comes from composer.json, not from the repository name. Composer downloads the tag's
 zip from GitHub, which leaves out the `export-ignore` files.
 

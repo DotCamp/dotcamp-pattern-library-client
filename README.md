@@ -11,7 +11,7 @@ product.
 ## Add it to a plugin
 
 ```bash
-composer require dotcamp/library-client:^0.1
+composer require dotcamp/library-client:^1.0
 ```
 
 The package is on GitHub, not Packagist, so the plugin's `composer.json` needs the

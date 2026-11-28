@@ -4,8 +4,8 @@ Plugins only get a new version of the library when it is tagged and they update 
 A push alone changes nothing for them.
 
 1. Pick the version (semver):
-   - `0.1.0` to `0.1.1`: bug fix.
-   - `0.1.0` to `0.2.0`: new feature, nothing that plugins use changes.
+   - `1.0.0` to `1.0.1`: bug fix.
+   - `1.0.0` to `1.1.0`: new feature, nothing that plugins use changes.
    - `1.x` to `2.0.0`: something plugins rely on changed (see "Compatibility" in
      DECISIONS.md). Avoid.
 2. Put it in `load.php`: `$GLOBALS['dotcamp_library_client_copies']['X.Y.Z'] = __DIR__;`.
