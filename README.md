@@ -19,7 +19,7 @@ repository first:
 
 ```json
 "repositories": [
-    { "type": "vcs", "url": "https://github.com/<owner>/dotcamp-library-client" }
+    { "type": "vcs", "url": "https://github.com/DotCamp/dotcamp-pattern-library-client" }
 ]
 ```
 
