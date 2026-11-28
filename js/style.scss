@@ -26,7 +26,8 @@
 
 .dotcamp-library {
     display: flex;
-    height: 100%;
+    // Takes what the tabs (if any) leave of the modal, see below.
+    flex: 1;
     min-height: 0;
 
     &__sidebar {
@@ -202,13 +203,16 @@
     border-bottom: 1px solid #e0e0e0;
 }
 
-// The tabs sit above the two columns, so the columns take what is left.
-.dotcamp-library-modal .components-modal__content {
+// The modal body is a column: the tabs (only with several products) on top,
+// the two library columns below taking the rest. With height: 100% the
+// columns would be as tall as the whole body, and the tabs would push their
+// bottom out of the modal, where it is cut off.
+.dotcamp-library-modal .components-modal__children-container {
     display: flex;
     flex-direction: column;
+    height: 100%;
+}
 
-    > div:has(> .dotcamp-library) {
-        flex: 1;
-        min-height: 0;
-    }
+.dotcamp-library__tabs {
+    flex: none;
 }
