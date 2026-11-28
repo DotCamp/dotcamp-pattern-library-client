@@ -40,9 +40,18 @@ add_action( 'dotcamp_library_register', function ( $library ) {
 
 All fields are described on `Library::register_product()`.
 
+A block placeholder can open the library on its own product, replacing the empty block
+with the chosen pattern:
+
+```js
+window.dotcampLibrary?.open( { product: 'tableberg', replaceClientId: clientId } );
+```
+
 ## Develop
 
+- `npm install`, then `npm run build` (or `npm start` while editing `js/`). Commit `build/`.
 - `php tests/loader-test.php` runs the loader tests (no WordPress needed).
+- `wp eval-file tests/wp-test.php` (from a WordPress site) tests the client, sanitizer and routes.
 - CI (`.github/workflows/ci.yml`) checks the syntax on PHP 7.0 to 8.5 and runs the tests.
 - Decisions and the reasons behind them: [docs/DECISIONS.md](docs/DECISIONS.md).
 - Making a release: [docs/RELEASING.md](docs/RELEASING.md).

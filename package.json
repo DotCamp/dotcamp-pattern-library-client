@@ -1,0 +1,14 @@
+{
+	"name": "dotcamp-library-client",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Editor scripts of the DotCamp library client.",
+	"license": "GPL-2.0-or-later",
+	"scripts": {
+		"build": "wp-scripts build js/index.js --output-path=build",
+		"start": "wp-scripts start js/index.js --output-path=build"
+	},
+	"devDependencies": {
+		"@wordpress/scripts": "^35.0.0"
+	}
+}

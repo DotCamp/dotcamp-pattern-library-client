@@ -32,6 +32,12 @@ final class Product {
 	 */
 	public $raw_html_blocks;
 
+	/** @var string Where "Upgrade to Pro" on a locked pattern leads; '' shows no link. */
+	public $upgrade_url;
+
+	/** @var string Image for the header button when this is the only product; '' for the default icon. */
+	public $icon_url;
+
 	/** @var callable|bool Whether the pro add-on is active (pro patterns unlocked). */
 	private $pro_active;
 
@@ -67,6 +73,9 @@ final class Product {
 				$product->raw_html_blocks[ $block ] = $attribute;
 			}
 		}
+
+		$product->upgrade_url = isset( $args['upgrade_url'] ) && is_string( $args['upgrade_url'] ) ? esc_url_raw( $args['upgrade_url'] ) : '';
+		$product->icon_url    = isset( $args['icon_url'] ) && is_string( $args['icon_url'] ) ? esc_url_raw( $args['icon_url'] ) : '';
 
 		$product->pro_active  = isset( $args['pro_active'] ) ? $args['pro_active'] : false;
 		$product->license_key = isset( $args['license_key'] ) && is_callable( $args['license_key'] ) ? $args['license_key'] : null;

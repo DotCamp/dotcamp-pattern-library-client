@@ -39,3 +39,32 @@ jobs:
 
       - name: Loader tests
         run: php tests/loader-test.php
+
+  # build/ is committed, because plugins get this package through Composer,
+  # which does not run npm. So the build in git must match js/. This job
+  # builds again and fails if anything differs: someone changed js/ and
+  # forgot "npm run build", and a release would ship the old script.
+  build:
+    name: build/ is up to date
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # npm ci installs exactly what package-lock.json says, so the build
+      # matches the one made on a developer's machine.
+      - name: Install build tools
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Compare with the committed build
+        run: git diff --exit-code -- build/

@@ -55,3 +55,29 @@ its free plugin registered.
 
 The code only fetches and shows patterns and ships inside free plugins on wordpress.org
 anyway, so there is nothing to hide. Public also means Composer needs no GitHub token.
+
+## Editor script (js/, built to build/)
+
+- Plain JavaScript (JSX), not TypeScript. Tableberg's TypeScript needed its own typings
+  for `@wordpress/*` packages and a tsconfig; for this small script that setup costs more
+  than it gives. The server plugin's editor script is plain JavaScript too.
+- `build/` is committed: plugins get the package through Composer, which does not run
+  npm. CI builds again and fails if the result differs from the committed `build/`.
+  Node 20 (`.nvmrc`), the same in CI, so both builds match.
+- One `@wordpress/data` store, `dotcamp/library` (`isOpen`, `product`, `replaceClientId`).
+  The header button, the modal and plugins all go through it, so a plugin's block
+  placeholder opens the same modal as the header button:
+  `window.dotcampLibrary.open( { product: 'tableberg', replaceClientId } )`.
+- One header button and one modal for all products. With several products the modal has
+  a tab per product and the button says "DotCamp Library"; with one it says
+  "Tableberg Library" and shows the product's `icon_url`.
+- Product texts ("Update Tableberg to use this pattern", the upgrade link) come from the
+  registration (`label`, `upgrade_url`), so nothing in the script names a product.
+- No `@wordpress/icons`: it would be bundled, and its React peer version clashes with
+  `@wordpress/scripts` 35. The two icons are drawn with `@wordpress/primitives`, which
+  WordPress already loads.
+- The script is only enqueued when every script it depends on is registered.
+  `react-jsx-runtime` came with WordPress 6.6, so on older WordPress there is no library
+  button instead of a broken editor. Tableberg's own build already needs 6.6.
+- Text domain `dotcamp-library`. How its translations reach sites (each plugin ships its
+  own .mo files, or a language pack) is not decided yet.
