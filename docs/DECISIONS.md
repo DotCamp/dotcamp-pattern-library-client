@@ -81,3 +81,18 @@ anyway, so there is nothing to hide. Public also means Composer needs no GitHub 
   button instead of a broken editor. Tableberg's own build already needs 6.6.
 - Text domain `dotcamp-library`. How its translations reach sites (each plugin ships its
   own .mo files, or a language pack) is not decided yet.
+
+## What a plugin gets (.gitattributes)
+
+Plugins only need `load.php`, `src/` and `build/`. `.gitattributes` marks everything else
+`export-ignore`, so it is left out of the package Composer installs: GitHub's zip downloads
+honour it, and so does Composer's path-repository mirror (without it, a local path install
+copied `node_modules`, 555 MB; with it, 84 KB).
+
+## Until the GitHub repository exists
+
+Tableberg requires the package from a Composer `path` repository pointing at this folder
+(`../../../dotcamp-library-client`), with `symlink: false` and the version set to 0.1.0.
+Copy, not symlink: PHP resolves `__DIR__` through a symlink to the real folder outside
+`wp-content/plugins`, and then `plugins_url()` cannot build the script's URL. When the
+repository is on GitHub, the plugins switch to a `vcs` repository and a `v0.1.0` tag.

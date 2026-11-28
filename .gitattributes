@@ -1,0 +1,12 @@
+# Files plugins do not need. Left out of the package that Composer installs
+# (GitHub zip downloads, and Composer's path repository mirror).
+/node_modules      export-ignore
+/js               export-ignore
+/tests            export-ignore
+/docs             export-ignore
+/.github          export-ignore
+/package.json     export-ignore
+/package-lock.json export-ignore
+/.nvmrc           export-ignore
+/.gitignore       export-ignore
+/.gitattributes   export-ignore
