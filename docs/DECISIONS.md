@@ -89,10 +89,14 @@ Plugins only need `load.php`, `src/` and `build/`. `.gitattributes` marks everyt
 honour it, and so does Composer's path-repository mirror (without it, a local path install
 copied `node_modules`, 555 MB; with it, 84 KB).
 
-## Until the GitHub repository exists
+## Where plugins get it (2026-11-28)
 
-Tableberg requires the package from a Composer `path` repository pointing at this folder
-(`../../../dotcamp-library-client`), with `symlink: false` and the version set to 0.1.0.
-Copy, not symlink: PHP resolves `__DIR__` through a symlink to the real folder outside
-`wp-content/plugins`, and then `plugins_url()` cannot build the script's URL. When the
-repository is on GitHub, the plugins switch to a `vcs` repository and a `v0.1.0` tag.
+GitHub: https://github.com/DotCamp/dotcamp-pattern-library-client (public). Plugins add it
+as a Composer `vcs` repository and require `dotcamp/library-client` (`^0.1`); the package
+name comes from composer.json, not from the repository name. Composer downloads the tag's
+zip from GitHub, which leaves out the `export-ignore` files.
+
+Before the repository existed, Tableberg used a `path` repository pointing at the local
+folder, with `symlink: false`. Copy, not symlink: PHP resolves `__DIR__` through a symlink
+to the real folder outside `wp-content/plugins`, and then `plugins_url()` cannot build the
+script's URL. Worth remembering when trying an unreleased version in a plugin.
