@@ -57,6 +57,16 @@ final class Library {
 		// Early on init: REST routes and editor assets come later and need
 		// the products.
 		add_action( 'init', array( $this, 'collect_products' ), 1 );
+
+		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+	}
+
+	public function register_routes() {
+		// Normally done on init already; it runs once, so this only matters
+		// if something fired rest_api_init early.
+		$this->collect_products();
+
+		( new Rest_Controller( $this ) )->register_routes();
 	}
 
 	/**
